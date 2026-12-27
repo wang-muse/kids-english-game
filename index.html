@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>小探险家英语世界 · 原型</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#a8dcff;touch-action:none}
+  #game{position:fixed;inset:0;display:block}
+  .pill{position:fixed;z-index:10;display:flex;align-items:center;gap:8px;background:#fff6e3;border:3px solid #e3cf9f;
+        border-radius:999px;padding:8px 18px;font-size:22px;font-weight:800;color:#3a2a1a;box-shadow:0 4px 14px rgba(60,40,10,.18);user-select:none}
+  #stars{top:16px;left:16px}
+  #stars .star{color:#ffc93c;font-size:26px;text-shadow:0 1px 0 #c68d10}
+  #backpack{top:16px;right:16px}
+  #backpack img{width:30px;height:30px;image-rendering:pixelated}
+  #backpack.bump{animation:bump .45s ease}
+  @keyframes bump{30%{transform:scale(1.18)}}
+  #hint{position:fixed;z-index:10;left:16px;bottom:18px;background:#3a2a1a;color:#fff6e3;border-radius:999px;
+        padding:12px 22px;font-size:20px;font-weight:700;box-shadow:0 4px 14px rgba(60,40,10,.25);user-select:none;max-width:62vw}
+  #hotbar{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:8px}
+  .slot{width:62px;height:62px;border-radius:14px;background:rgba(93,70,48,.92);border:4px solid #8a714f;
+        display:flex;align-items:center;justify-content:center}
+  .slot.sel{border-color:#fff6e3}
+  .slot img{width:48px;height:48px;image-rendering:pixelated}
+  #parentDot{position:fixed;z-index:10;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;
+             background:rgba(255,246,227,.35);border:2px solid rgba(227,207,159,.5)}
+  /* word card */
+  #overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(40,60,30,.35)}
+  #overlay.show{display:flex}
+  #card{background:#fffaf0;border:5px solid #e3cf9f;border-radius:28px;padding:26px 34px 30px;text-align:center;
+        box-shadow:0 18px 50px rgba(40,30,5,.35);max-width:min(92vw,440px);animation:pop .3s ease}
+  @keyframes pop{from{transform:scale(.8);opacity:0}}
+  #cardPic{height:150px;display:flex;align-items:center;justify-content:center}
+  #cardPic img{height:140px;image-rendering:pixelated}
+  #cardWord{font-size:56px;font-weight:900;color:#2d4a22;letter-spacing:1px;line-height:1.1}
+  #cardCn{font-size:28px;font-weight:800;color:#7a5c38;margin-top:2px}
+  #cardEx{font-size:20px;color:#9a7c50;margin-top:6px}
+  #cardMsg{min-height:30px;font-size:21px;font-weight:700;color:#3f7a2e;margin-top:12px}
+  .btnrow{display:flex;gap:12px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:999px;font-weight:900;transition:transform .1s}
+  button:active{transform:scale(.94)}
+  #speakBtn{background:#ffe9b8;color:#7a5510;font-size:21px;padding:13px 24px;border:3px solid #e3cf9f}
+  #micBtn{background:#58b33c;color:#fff;font-size:24px;padding:14px 30px;box-shadow:0 6px 0 #3f8c2a}
+  #micBtn.listening{background:#e86a3c;box-shadow:0 6px 0 #c24e26;animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:scale(1.06)}}
+  #tapBtn{background:#fff;color:#7a5c38;font-size:18px;padding:12px 20px;border:3px solid #e3cf9f}
+  #closeBtn{position:absolute;top:10px;right:14px;background:none;font-size:26px;color:#b89a68}
+  #cardWrap{position:relative}
+  /* celebration */
+  #celebrate{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;pointer-events:none}
+  #celebrate.show{display:flex}
+  #celebrate .box{background:#fffaf0;border:5px solid #ffc93c;border-radius:28px;padding:28px 44px;text-align:center;
+        box-shadow:0 18px 50px rgba(40,30,5,.35);animation:pop .35s ease}
+  #celebrate img{height:130px;image-rendering:pixelated}
+  #celebrate .big{font-size:36px;font-weight:900;color:#2d4a22}
+  #celebrate .en{font-size:30px;font-weight:900;color:#c68d10}
+  .fly{position:fixed;z-index:40;pointer-events:none;image-rendering:pixelated;transition:all .8s cubic-bezier(.3,-0.2,.4,1)}
+  .starp{position:fixed;z-index:40;pointer-events:none;font-size:30px;color:#ffc93c;text-shadow:0 1px 0 #c68d10}
+  @media (max-width:640px){
+    #cardWord{font-size:44px}.slot{width:50px;height:50px}.slot img{width:38px;height:38px}
+    #hint{font-size:16px;bottom:86px;max-width:80vw}.pill{font-size:18px;padding:6px 14px}
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="pill" id="stars"><span class="star">★</span><span id="starCount">0</span></div>
+<div class="pill" id="backpack"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAmElEQVR4nGP00hf7z0ABYGFgYGCoL/QgS3Nj/w6IAQwMDAwHj14nSbO9tSbCBTAgL8VFlOaHz77B2Sz4JLEBdEswDGBgYGDwD3bGqnnj2r0YYlgNwKYYl6FMuAxgYGBg+PDhE8OHD5/wKcFvADEApxcYGBgYBAT4yDcAl5+JMgBbaBNtAKHEhJ5OWPBJkuQCWNomFTBSmp0B6xYkhbGnTPsAAAAASUVORK5CYII=" alt="木头"><span>木头 ×</span><span id="woodCount">0</span></div>
+<div id="hint">点一点大树试试！</div>
+<div id="hotbar">
+  <div class="slot sel" id="slot0"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div>
+</div>
+<div id="parentDot" title="家长入口（长按）"></div>
+
+<div id="overlay">
+  <div id="cardWrap">
+    <div id="card">
+      <button id="closeBtn">✕</button>
+      <div id="cardPic"></div>
+      <div id="cardWord">tree</div>
+      <div id="cardCn">树</div>
+      <div id="cardEx">I see a tree.</div>
+      <div id="cardMsg"></div>
+      <div class="btnrow">
+        <button id="speakBtn">🔊 听一听</button>
+        <button id="micBtn">🎤 我来读</button>
+        <button id="tapBtn">我读好了</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="celebrate"><div class="box">
+  <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACF0lEQVR4nO2Wv2sTYRjHP5Z0uaEhgQxNEIspJUuo5IhgHLKcZHCOk0MiuETwP8gUcHA3g0siOIj5B1RuKWKHhEhKLUibQIKIUNFIhy4dXqf3uMtdLm/SO1362e798Xy/z/s8997BFf+Za6oLS9mEUF37/vCnctyIqmirUVYK+PrtHoC1b5GZuZOlbEK0GmWabZNaxeD4eOyY7w4m3L51w3OvuT+kVjEAqNY7viZcEzJrKb6hrc8VmqU7mHB2foFR2LbGdna2qNY7gPdpOAZk1gDNtukIZGdL111j434fc3/o2tMdTHj4oAh4n4b1YD9yyYa2ztn5hUssu7vJ4cEPahWDZtu0nudhFLatssyaiMyK90ZT8ukYvdF0bsDs7iaAw6zfehjSG01ptk1ajTLVekdIE5FSNiHy6dhsncS8xilm4sJuQrKg22U8Ua13yKdj9rHl3vFiJi4+Pb8vXj7Oi6f3bgppaBnsemsK7h3izx7dWVbPhV1vbZUARyenfBn/4uDbH/a+/la+9bxQNlDMxMWrF09I6bnL6K1uwE40qQWSPSz4Fkhk7b/3P3N0cko0qV1WdzkDEqv2H0eBZA8KJQiq81c2AJDSc4F2vrIBe/bRpMbdwvWgdC2UeuDDm3ehZA8+JxB27RcakIRVe18D8tb7F/ieQErPBXrreeFqwjBvPSUDkjBuPS9W+hgFie9vFxBq9lcA/AVDww9b5o4xdgAAAABJRU5ErkJggg==" alt="木镐">
+  <div class="big">合成成功！</div>
+  <div class="en">wood pickaxe</div>
+  <div style="font-size:20px;color:#7a5c38;font-weight:700">你有木镐啦，可以去挖石头了</div>
+</div></div>
+
+<script>
+"use strict";
+/* ============ 数据配置（以后加场景/词库只加数据） ============ */
+const WORDS = {
+  tree:{en:"tree",cn:"树",ex:"I see a tree.",pic:"tree"},
+  woodPickaxe:{en:"wood pickaxe",cn:"木镐",ex:"I need a wood pickaxe.",pic:"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACF0lEQVR4nO2Wv2sTYRjHP5Z0uaEhgQxNEIspJUuo5IhgHLKcZHCOk0MiuETwP8gUcHA3g0siOIj5B1RuKWKHhEhKLUibQIKIUNFIhy4dXqf3uMtdLm/SO1362e798Xy/z/s8997BFf+Za6oLS9mEUF37/vCnctyIqmirUVYK+PrtHoC1b5GZuZOlbEK0GmWabZNaxeD4eOyY7w4m3L51w3OvuT+kVjEAqNY7viZcEzJrKb6hrc8VmqU7mHB2foFR2LbGdna2qNY7gPdpOAZk1gDNtukIZGdL111j434fc3/o2tMdTHj4oAh4n4b1YD9yyYa2ztn5hUssu7vJ4cEPahWDZtu0nudhFLatssyaiMyK90ZT8ukYvdF0bsDs7iaAw6zfehjSG01ptk1ajTLVekdIE5FSNiHy6dhsncS8xilm4sJuQrKg22U8Ua13yKdj9rHl3vFiJi4+Pb8vXj7Oi6f3bgppaBnsemsK7h3izx7dWVbPhV1vbZUARyenfBn/4uDbH/a+/la+9bxQNlDMxMWrF09I6bnL6K1uwE40qQWSPSz4Fkhk7b/3P3N0cko0qV1WdzkDEqv2H0eBZA8KJQiq81c2AJDSc4F2vrIBe/bRpMbdwvWgdC2UeuDDm3ehZA8+JxB27RcakIRVe18D8tb7F/ieQErPBXrreeFqwjBvPSUDkjBuPS9W+hgFie9vFxBq9lcA/AVDww9b5o4xdgAAAABJRU5ErkJggg=="}
+};
+const SCENE = { gx:24, gy:20 };               // 地图 24x20，是场景图的 3 倍以上
+const TW=104, TH=52, DEPTH=42;
+
+/* ============ 状态（存本地） ============ */
+let S = {wood:0, stars:0, pickaxe:false, learned:{}};
+try{ const raw=localStorage.getItem("kidsEnglishProto1"); if(raw) S=Object.assign(S,JSON.parse(raw)); }catch(e){}
+function save(){ try{localStorage.setItem("kidsEnglishProto1",JSON.stringify(S));}catch(e){} }
+
+/* ============ 地形生成 ============ */
+function hash(x,y){ let n=(x*374761393+y*668265263)%4294967296; n=(n^(n>>13))*1274126177%4294967296; return ((n^(n>>16))>>>0)/4294967296; }
+function heightAt(gx,gy){
+  if(gx<=4&&gy<=4) return 3;
+  if(gx<=6&&gy<=6) return 2;
+  if(gx>=18&&gy<=4) return 3;
+  if(gx>=16&&gy<=6) return 2;
+  if(gx<=2&&gy>=14) return 2;
+  if(gx>=20&&gy>=14) return 2;
+  return 1;
+}
+const RIVER=new Set(), PATH=new Set(), BRIDGE=new Set();
+for(let gx=0;gx<SCENE.gx;gx++) for(let gy=0;gy<SCENE.gy;gy++){
+  if(gy>=16 && gx!==11) RIVER.add(gx+","+gy);
+}
+RIVER.add("21,15"); RIVER.add("22,15"); RIVER.add("23,15");
+for(let gy=8;gy<=15;gy++) PATH.add("11,"+gy);
+for(let gy=16;gy<=19;gy++) BRIDGE.add("11,"+gy);
+PATH.add("10,12"); PATH.add("12,10"); PATH.add("10,14");
+function cellType(gx,gy){
+  const k=gx+","+gy;
+  if(BRIDGE.has(k)) return "plank";
+  if(RIVER.has(k)) return "water";
+  if(PATH.has(k)) return "dirt";           // 泥土小路（不是沙带）
+  if(gy===15) return "sand";
+  return "grass";
+}
+function cellH(gx,gy){ return RIVER.has(gx+","+gy)?0:heightAt(gx,gy); }
+
+const TREES=[];
+[[8,7],[14,6],[7,10],[15,10],[9,13],[14,13],[5,8],[18,9],[6,12],[17,12],[10,5],[13,8],[4,11],[19,13],[8,15],[15,15]]
+ .forEach((p,i)=>TREES.push({gx:p[0],gy:p[1],apples:i%3===1,state:"up",fall:0,seed:i*7+3}));
+const ROCKS=[{gx:9,gy:11,kind:"stone"},{gx:14,gy:11,kind:"coal"},{gx:16,gy:14,kind:"stone"},{gx:6,gy:14,kind:"coal"}];
+const BENCH={gx:12,gy:12};
+const FLOWERS=[];
+for(let i=0;i<26;i++){ const gx=3+Math.floor(hash(i,91)*18), gy=4+Math.floor(hash(i,57)*12);
+  if(cellType(gx,gy)==="grass") FLOWERS.push({gx,gy,col:["#ff8fb3","#ffffff","#c9a7f2","#ffd94d"][i%4],dx:(hash(i,3)-.5)*44,dy:(hash(i,5)-.5)*18}); }
+
+/* ============ 画布与相机（可拖动，边缘不露空） ============ */
+const cv=document.getElementById("game"), ctx=cv.getContext("2d");
+let VW=0,VH=0,DPR=1;
+function resize(){ DPR=Math.min(2,window.devicePixelRatio||1); VW=innerWidth; VH=innerHeight;
+  cv.width=VW*DPR; cv.height=VH*DPR; cv.style.width=VW+"px"; cv.style.height=VH+"px"; clampCam(); }
+addEventListener("resize",resize);
+// 世界坐标：格子顶面中心
+function worldXY(gx,gy,h){ return {x:(gx-gy)*TW/2, y:(gx+gy)*TH/2 - (h||0)*DEPTH}; }
+const WORLD={minX:worldXY(0,SCENE.gy-1,0).x-TW/2, maxX:worldXY(SCENE.gx-1,0,0).x+TW/2,
+             minY:worldXY(0,0,3).y-260, maxY:worldXY(SCENE.gx-1,SCENE.gy-1,0).y+TH/2+DEPTH+30};
+let cam={x:0,y:0};
+function clampCam(){
+  const w=WORLD.maxX-WORLD.minX, h=WORLD.maxY-WORLD.minY;
+  cam.x = w<=VW ? (WORLD.minX+WORLD.maxX)/2 - VW/2 : Math.min(WORLD.maxX-VW, Math.max(WORLD.minX, cam.x));
+  cam.y = h<=VH ? (WORLD.minY+WORLD.maxY)/2 - VH/2 : Math.min(WORLD.maxY-VH, Math.max(WORLD.minY, cam.y));
+}
+function centreOn(gx,gy){ const p=worldXY(gx,gy,cellH(gx,gy)); cam.x=p.x-VW/2; cam.y=p.y-VH/2+40; clampCam(); }
+
+/* ============ 角色 ============ */
+const hero={gx:11,gy:11,tx:11,ty:11,moving:false,bob:0,face:1,onArrive:null};
+function heroScreen(){ const h=cellH(Math.round(hero.gx),Math.round(hero.gy));
+  const p=worldXY(hero.gx,hero.gy,h); return {x:p.x-cam.x, y:p.y-cam.y}; }
+function walkTo(gx,gy,cb){ hero.tx=gx; hero.ty=gy; hero.moving=true; hero.onArrive=cb||null;
+  hero.face = (gx-hero.gx)-(gy-hero.gy) >= 0 ? 1 : -1; }
+
+/* ============ 绘制方块 ============ */
+const PAL={grass:["#6cc84e","#7a4e2b","#8a5a33"],dirt:["#c9a05e","#7a4e2b","#8a5a33"],
+ sand:["#f2dd9e","#d9bd76","#e8cc8a"],water:["#4db8e8","#2b7fb8","#3598cc"],
+ plank:["#c9a05e","#8a6136","#a97f3f"],stone:["#9aa1a9","#6d757e","#7e868f"],
+ coal:["#9aa1a9","#6d757e","#7e868f"],log:["#d9b878","#6e4525","#7f5530"],
+ leaf:["#58b33c","#2f7a26","#3f9c34"],leaf2:["#6cc84e","#3f9c34","#499c31"]};
+function poly(pts,fill){ ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0],pts[i][1]); ctx.closePath(); ctx.fillStyle=fill; ctx.fill(); }
+function cube(cx,cy,kind,depth,tw,seed){
+  depth=depth||DEPTH; tw=tw||TW; const hw=tw/2, hh=tw/4, c=PAL[kind];
+  poly([[cx-hw,cy],[cx,cy+hh],[cx,cy+hh+depth],[cx-hw,cy+depth]],c[1]);
+  poly([[cx,cy+hh],[cx+hw,cy],[cx+hw,cy+depth],[cx,cy+hh+depth]],c[2]);
+  if(kind==="grass"){
+    poly([[cx-hw,cy],[cx,cy+hh],[cx,cy+hh+11],[cx-hw,cy+11]],"#499c31");
+    poly([[cx,cy+hh],[cx+hw,cy],[cx+hw,cy+11],[cx,cy+hh+11]],"#58b33c");
+  }
+  if(kind==="log"){
+    ctx.strokeStyle="#4a2f16"; ctx.lineWidth=4;
+    for(let i=1;i<5;i++){ let x=cx-hw+i*hw/5, y=cy+i*hh/5;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+depth);ctx.stroke();
+      x=cx+i*hw/5; y=cy+hh-i*hh/5;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+depth);ctx.stroke(); }
+  }
+  // 侧面斑点/矿石点
+  for(let i=0;i<6;i++){ const r1=hash(seed,i), r2=hash(i,seed), side=i%2?1:-1;
+    const x=cx+side*hw*r1*.82, y=cy+hh*(1-r1)+12+r2*(depth-16);
+    if(kind==="coal"){ ctx.fillStyle="#22262b"; ctx.beginPath(); ctx.ellipse(x,y,9,7,0,0,7); ctx.fill();
+      ctx.fillStyle="#565e66"; ctx.fillRect(x-5,y-4,5,4); }
+    else if(kind==="grass"||kind==="dirt"){ ctx.fillStyle=["#5d3a1f","#9a6a3d","#a8a29a"][i%3]; ctx.fillRect(x,y,6,5); }
+    else if(kind==="stone"){ ctx.fillStyle=i%2?"#5d656e":"#a7aeb6"; ctx.fillRect(x,y,6,6); }
+    else if(kind==="leaf"||kind==="leaf2"){ ctx.fillStyle=["#2f7a26","#6cc84e","#499c31"][i%3]; ctx.fillRect(x,y,7,7); }
+  }
+  poly([[cx,cy-hh],[cx+hw,cy],[cx,cy+hh],[cx-hw,cy]],c[0]);
+  if(kind==="log"){
+    [0.72,0.5,0.3].forEach((f,i)=>{ ctx.strokeStyle=["#c9a05e","#a97f3f","#d9b878"][i]; ctx.lineWidth=4;
+      ctx.beginPath(); ctx.moveTo(cx,cy-hh*f); ctx.lineTo(cx+hw*f,cy); ctx.lineTo(cx,cy+hh*f); ctx.lineTo(cx-hw*f,cy); ctx.closePath(); ctx.stroke(); });
+    ctx.fillStyle="#7a5527"; ctx.fillRect(cx-4,cy-4,8,8);
+  } else if(kind==="water"){
+    ctx.fillStyle="#bdeaff";
+    for(let i=0;i<4;i++){ const x=cx+(hash(seed,i+9)-.5)*hw*1.2, y=cy+(hash(i+9,seed)-.5)*hh*1.1;
+      if(Math.abs(x-cx)/hw+Math.abs(y-cy)/hh<0.8) ctx.fillRect(x,y,i%2?24:16,4); }
+  } else if(kind==="plank"){
+    ctx.strokeStyle="#8a6136"; ctx.lineWidth=4;
+    for(let i=-1;i<=1;i++){ ctx.beginPath(); ctx.moveTo(cx+i*hw/2-hw/2,cy+i*hh/2+hh/2);
+      ctx.lineTo(cx+i*hw/2+hw/2,cy+i*hh/2-hh/2); ctx.stroke(); }
+  } else {
+    const cols={grass:["#7ed65f","#58b33c","#8fe07a"],dirt:["#dcb878","#b98d4a"],sand:["#f7e8b8","#e8cc8a"],
+      stone:["#a7aeb6","#7e868f"],coal:["#a7aeb6","#7e868f"],leaf:["#6cc84e","#499c31","#7ed65f"],leaf2:["#7ed65f","#58b33c"]}[kind]||[];
+    for(let i=0;i<8;i++){ const x=cx+(hash(seed*3,i)-.5)*hw*1.6, y=cy+(hash(i,seed*3)-.5)*hh*1.6;
+      if(Math.abs(x-cx)/hw+Math.abs(y-cy)/hh<0.88&&cols.length){ ctx.fillStyle=cols[i%cols.length]; ctx.fillRect(x,y,7,6); } }
+    if(kind==="coal"){ [[-20,-4],[14,6],[2,-12]].forEach(d=>{ ctx.fillStyle="#22262b";
+      ctx.beginPath(); ctx.ellipse(cx+d[0],cy+d[1],10,7,0,0,7); ctx.fill(); }); }
+  }
+  ctx.strokeStyle="rgba(0,0,0,.16)"; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(cx-hw,cy); ctx.lineTo(cx,cy+hh); ctx.lineTo(cx+hw,cy); ctx.stroke();
+  ctx.strokeStyle="rgba(0,0,0,.22)"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(cx,cy+hh); ctx.lineTo(cx,cy+hh+depth); ctx.stroke();
+}
+function drawTree(t,now){
+  const p=worldXY(t.gx,t.gy,cellH(t.gx,t.gy)); const cx=p.x-cam.x, cy=p.y-cam.y;
+  if(cx<-220||cx>VW+220||cy<-340||cy>VH+160) return;
+  ctx.save();
+  if(t.state==="falling"){ const k=Math.min(1,(now-t.fall)/700);
+    ctx.translate(cx,cy+8); ctx.rotate(k*1.35); ctx.translate(-cx,-(cy+8)); ctx.globalAlpha=1-k*0.25; }
+  if(t.state==="down"){ // 树桩
+    cube(cx,cy-6,"log",26,58,t.seed); ctx.restore(); return; }
+  for(let i=0;i<2;i++) cube(cx,cy-i*40,"log",40,56,t.seed+i);
+  const topY=cy-80;
+  const cubes=[];
+  [[-1,0],[0,-1],[1,0],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[0,0]].forEach(d=>cubes.push([d[0],d[1],0]));
+  [[0,0],[-1,0],[0,-1],[1,0],[0,1]].forEach(d=>cubes.push([d[0],d[1],1]));
+  cubes.push([0,0,2]);
+  cubes.sort((a,b)=>(a[2]-b[2])||((a[0]+a[1])-(b[0]+b[1])));
+  cubes.forEach(c=>{ const x=cx+(c[0]-c[1])*34, y=topY-26-c[2]*38+(c[0]+c[1])*17;
+    cube(x,y,(c[0]+c[1]+c[2])%2?"leaf":"leaf2",38,72,t.seed+c[0]*3+c[1]+c[2]*11); });
+  if(t.apples){ [[-62,30],[-20,54],[26,46],[64,16],[2,14],[-40,-6]].forEach(d=>{
+    const ax=cx+d[0], ay=topY+d[1];
+    ctx.fillStyle="#e23b3b"; ctx.strokeStyle="#7a1a1a"; ctx.lineWidth=3;
+    ctx.fillRect(ax-10,ay-10,20,20); ctx.strokeRect(ax-10,ay-10,20,20);
+    ctx.fillStyle="#ffd9d2"; ctx.fillRect(ax-6,ay-6,5,5);
+    ctx.fillStyle="#58b33c"; ctx.fillRect(ax+2,ay-16,9,6); }); }
+  ctx.restore();
+}
+function drawBench(now){
+  const p=worldXY(BENCH.gx,BENCH.gy,cellH(BENCH.gx,BENCH.gy));
+  const cx=p.x-cam.x, cy=p.y-cam.y;
+  const ready=S.wood>=3&&!S.pickaxe;
+  if(ready){ const r=78+Math.sin(now/260)*12;
+    const g=ctx.createRadialGradient(cx,cy-34,8,cx,cy-34,r);
+    g.addColorStop(0,"rgba(255,217,77,.75)"); g.addColorStop(1,"rgba(255,217,77,0)");
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(cx,cy-34,r,0,7); ctx.fill(); }
+  cube(cx,cy-30,"plank",34,92,99);
+  // 台面上的小工具影子 + 锤子
+  ctx.fillStyle="#8a6136"; ctx.fillRect(cx-26,cy-58,34,7);
+  ctx.fillStyle="#5d656e"; ctx.fillRect(cx+2,cy-64,18,13);
+  ctx.font="800 19px 'PingFang SC','Microsoft YaHei',sans-serif"; ctx.textAlign="center";
+  ctx.fillStyle=ready?"#c68d10":"#7a5c38";
+  ctx.fillText(ready?"合成台 ✦ 点我！":"合成台",cx,cy+44);
+}
+function box3(x,y,w,h,front,top,side,d){
+  d=d||16;
+  poly([[x,y],[x+d,y-d/2],[x+w+d,y-d/2],[x+w,y]],top);
+  poly([[x+w,y],[x+w+d,y-d/2],[x+w+d,y+h-d/2],[x+w,y+h]],side);
+  ctx.fillStyle=front; ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle="rgba(0,0,0,.15)"; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+}
+const pickImg=new Image(); pickImg.src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACF0lEQVR4nO2Wv2sTYRjHP5Z0uaEhgQxNEIspJUuo5IhgHLKcZHCOk0MiuETwP8gUcHA3g0siOIj5B1RuKWKHhEhKLUibQIKIUNFIhy4dXqf3uMtdLm/SO1362e798Xy/z/s8997BFf+Za6oLS9mEUF37/vCnctyIqmirUVYK+PrtHoC1b5GZuZOlbEK0GmWabZNaxeD4eOyY7w4m3L51w3OvuT+kVjEAqNY7viZcEzJrKb6hrc8VmqU7mHB2foFR2LbGdna2qNY7gPdpOAZk1gDNtukIZGdL111j434fc3/o2tMdTHj4oAh4n4b1YD9yyYa2ztn5hUssu7vJ4cEPahWDZtu0nudhFLatssyaiMyK90ZT8ukYvdF0bsDs7iaAw6zfehjSG01ptk1ajTLVekdIE5FSNiHy6dhsncS8xilm4sJuQrKg22U8Ua13yKdj9rHl3vFiJi4+Pb8vXj7Oi6f3bgppaBnsemsK7h3izx7dWVbPhV1vbZUARyenfBn/4uDbH/a+/la+9bxQNlDMxMWrF09I6bnL6K1uwE40qQWSPSz4Fkhk7b/3P3N0cko0qV1WdzkDEqv2H0eBZA8KJQiq81c2AJDSc4F2vrIBe/bRpMbdwvWgdC2UeuDDm3ehZA8+JxB27RcakIRVe18D8tb7F/ieQErPBXrreeFqwjBvPSUDkjBuPS9W+hgFie9vFxBq9lcA/AVDww9b5o4xdgAAAABJRU5ErkJggg==";
+function drawHero(now){
+  const s=heroScreen(); const cx=s.x, feet=s.y+14;
+  const bob=hero.moving?Math.abs(Math.sin(now/110))*7:Math.sin(now/600)*2;
+  // 脚下阴影（贴在草方块顶面）
+  poly([[cx,feet-14],[cx+50,feet+6],[cx,feet+26],[cx-50,feet+6]],"rgba(30,80,25,.35)");
+  ctx.save(); ctx.translate(cx,feet-bob); ctx.scale(hero.face,1); ctx.translate(-cx,-(feet-bob));
+  const fy=feet-bob;
+  // 背包（3/4 视角：右侧露出侧面）
+  box3(cx-50,fy-118,96,76,"#e86a3c","#f28a5c","#c24e26",16);
+  ctx.fillStyle="#d95f33"; ctx.fillRect(cx-50,fy-92,13,34); ctx.fillRect(cx+40,fy-92,13,34);
+  ctx.fillStyle="#ffd166"; ctx.fillRect(cx-46,fy-80,6,6); ctx.fillRect(cx+44,fy-80,6,6);
+  // 腿和靴子
+  box3(cx-30,fy-44,26,34,"#3e6fb5","#5b8cc9","#2d548c",11);
+  box3(cx+4,fy-44,26,34,"#355f9e","#4a7ab5","#274a7a",11);
+  box3(cx-34,fy-14,32,14,"#6e4525","#8a6136","#54371d",11);
+  box3(cx+2,fy-14,32,14,"#5d3a1f","#75502c","#472d15",11);
+  // 身体（立方体）+ 背包带 + 腰带
+  box3(cx-36,fy-112,72,70,"#1f9e8f","#35bfa9","#147a6e",17);
+  ctx.fillStyle="#c24e26"; ctx.fillRect(cx-26,fy-112,12,54); ctx.fillRect(cx+14,fy-112,12,54);
+  ctx.fillStyle="#ffd166"; ctx.fillRect(cx-26,fy-84,12,12); ctx.fillRect(cx+14,fy-84,12,12);
+  ctx.fillStyle="#7a4f24"; ctx.fillRect(cx-36,fy-54,72,12);
+  ctx.fillStyle="#ffd166"; ctx.fillRect(cx-7,fy-54,14,12);
+  // 手臂（摆动）
+  const swing=hero.moving?Math.sin(now/110)*8:0;
+  box3(cx-54,fy-108+swing*.4,18,44,"#178a7c","#2aa893","#0f6b5e",11);
+  box3(cx+36,fy-108-swing*.4,18,44,"#178a7c","#2aa893","#0f6b5e",11);
+  ctx.fillStyle="#f2b98a"; ctx.fillRect(cx-54,fy-64+swing*.4,18,18);
+  ctx.fillStyle="#e8a87c"; ctx.fillRect(cx+36,fy-64-swing*.4,18,18);
+  // 头（立方体，3/4：正面+右侧面）
+  box3(cx-32,fy-172,64,60,"#f7c69c","#ffd9b8","#e8a87c",17);
+  ctx.fillStyle="#4a2f1d"; ctx.fillRect(cx-32,fy-172,64,14);
+  ctx.fillStyle="#26221f"; ctx.fillRect(cx-20,fy-146,11,16); ctx.fillRect(cx+9,fy-146,11,16);
+  ctx.fillStyle="#fff"; ctx.fillRect(cx-19,fy-145,5,5); ctx.fillRect(cx+10,fy-145,5,5);
+  ctx.fillStyle="#d99a68"; ctx.fillRect(cx-3,fy-128,6,6);
+  ctx.fillStyle="#a64b32";
+  [[-12,-116],[-6,-111],[0,-110],[6,-111],[12,-116]].forEach(d=>ctx.fillRect(cx+d[0]-3,fy+d[1]-3,6,6));
+  ctx.fillStyle="#f49a8a"; ctx.fillRect(cx-30,fy-124,10,8); ctx.fillRect(cx+20,fy-124,10,8);
+  // 草帽
+  box3(cx-50,fy-186,100,13,"#e8b64c","#f2cd72","#c98f2e",19);
+  box3(cx-30,fy-214,60,30,"#eec25e","#f7d98a","#d9a53f",17);
+  ctx.fillStyle="#1f9e8f"; ctx.fillRect(cx-30,fy-194,60,10);
+  ctx.fillStyle="#58b33c"; ctx.fillRect(cx+30,fy-210,12,10);
+  ctx.fillStyle="#7ed65f"; ctx.fillRect(cx+36,fy-216,8,8);
+  // 手里的木镐（约身高一半）
+  if(S.pickaxe && pickImg.complete){
+    ctx.save(); ctx.translate(cx+52,fy-58); ctx.rotate(hero.moving?Math.sin(now/110)*.18:-.12);
+    ctx.imageSmoothingEnabled=false; ctx.drawImage(pickImg,-14,-86,92,92); ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ============ 主绘制 ============ */
+function draw(now){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const g=ctx.createLinearGradient(0,0,0,VH);
+  g.addColorStop(0,"#8fd2fc"); g.addColorStop(1,"#d6f2ff");
+  ctx.fillStyle=g; ctx.fillRect(0,0,VW,VH);
+  // 像素太阳 + 方块云（固定在天空，不随地图滚）
+  ctx.fillStyle="#ffd94d"; ctx.strokeStyle="#e8a91c"; ctx.lineWidth=4;
+  [[0,-56],[0,56],[-56,0],[56,0],[-40,-40],[40,-40],[-40,40],[40,40]].forEach(d=>{
+    ctx.fillRect(122+d[0]-8,162+d[1]-8,16,16); ctx.strokeRect(122+d[0]-8,162+d[1]-8,16,16); });
+  ctx.fillRect(88,128,68,68); ctx.strokeRect(88,128,68,68);
+  ctx.fillStyle="#ffe27a"; ctx.fillRect(88,128,68,20);
+  ctx.fillStyle="#fff";
+  [[330,88,1],[968,80,.85],[1160,168,.6]].forEach(c=>{
+    if(c[0]>VW-60) return;
+    ctx.fillRect(c[0]-84*c[2],c[1],168*c[2],26*c[2]);
+    ctx.fillRect(c[0]-52*c[2],c[1]-24*c[2],104*c[2],26*c[2]);
+    ctx.fillRect(c[0]+6*c[2],c[1]-14*c[2],84*c[2],22*c[2]); });
+  // 地形（只画看得见的）
+  const cells=[];
+  for(let gy=0;gy<SCENE.gy;gy++) for(let gx=0;gx<SCENE.gx;gx++) cells.push([gx,gy]);
+  cells.sort((a,b)=>(a[0]+a[1])-(b[0]+b[1])||a[0]-b[0]);
+  for(const [gx,gy] of cells){
+    const h=cellH(gx,gy), kind=cellType(gx,gy);
+    const top=worldXY(gx,gy,h);
+    if(top.x-cam.x<-TW||top.x-cam.x>VW+TW||top.y-cam.y<-160||top.y-cam.y>VH+160) continue;
+    for(let lv=0;lv<=h;lv++){
+      const p=worldXY(gx,gy,lv);
+      const k=lv===h?kind:(kind==="water"?"stone":"dirt");
+      cube(p.x-cam.x,p.y-cam.y,k,DEPTH,TW,gx*31+gy*17+lv*7);
+    }
+  }
+  // 花
+  FLOWERS.forEach(f=>{ const p=worldXY(f.gx,f.gy,cellH(f.gx,f.gy));
+    const x=p.x-cam.x+f.dx, y=p.y-cam.y+f.dy;
+    if(x<-40||x>VW+40||y<-60||y>VH+40) return;
+    ctx.strokeStyle="#2f7a26"; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x,y-20); ctx.stroke();
+    ctx.fillStyle=f.col;
+    [[0,-30],[-11,-24],[11,-24],[-8,-14],[8,-14]].forEach(d=>ctx.fillRect(x+d[0]-7,y+d[1]-7,14,14));
+    ctx.fillStyle="#ffd94d"; ctx.fillRect(x-5,y-29,10,10); });
+  // 石头/矿石方块、合成台、树、角色 按前后顺序
+  const objs=[];
+  ROCKS.forEach(r=>objs.push({s:r.gx+r.gy,f:()=>{ const p=worldXY(r.gx,r.gy,cellH(r.gx,r.gy));
+    cube(p.x-cam.x,p.y-cam.y-16,r.kind,40,84,r.gx*13+r.gy); }}));
+  objs.push({s:BENCH.gx+BENCH.gy,f:()=>drawBench(now)});
+  TREES.forEach(t=>objs.push({s:t.gx+t.gy,f:()=>drawTree(t,now)}));
+  objs.push({s:hero.gx+hero.gy+0.5,f:()=>drawHero(now)});
+  objs.sort((a,b)=>a.s-b.s).forEach(o=>o.f());
+}
+function loop(now){
+  if(hero.moving){
+    const dx=hero.tx-hero.gx, dy=hero.ty-hero.gy, dist=Math.hypot(dx,dy), step=0.055;
+    if(dist<=step){ hero.gx=hero.tx; hero.gy=hero.ty; hero.moving=false;
+      const cb=hero.onArrive; hero.onArrive=null; if(cb) cb(); }
+    else { hero.gx+=dx/dist*step; hero.gy+=dy/dist*step; }
+  }
+  TREES.forEach(t=>{ if(t.state==="falling"&&now-t.fall>750){ t.state="down";
+    setTimeout(()=>{ t.state="up"; },6000); } });
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+/* ============ 语音：朗读 + 跟读识别 ============ */
+function speak(text){
+  try{ speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang="en-US"; u.rate=0.8;
+    const v=speechSynthesis.getVoices().find(v=>/en[-_]US/i.test(v.lang))||
+            speechSynthesis.getVoices().find(v=>/^en/i.test(v.lang));
+    if(v) u.voice=v;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function normalize(s){ return (s||"").toLowerCase().replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim(); }
+function heardRight(heard,target){
+  const h=normalize(heard), t=normalize(target);
+  if(!h) return false;
+  if(h===t||h.includes(t)) return true;
+  const hw=h.split(" "), tw=t.split(" ");
+  return tw.every(w=>hw.some(x=>x===w||(w.length>3&&x.startsWith(w.slice(0,3)))));
+}
+
+/* ============ 单词卡与核心循环 ============ */
+const $=id=>document.getElementById(id);
+let card=null; // {word, attempts, onPass}
+function treePicSVG(){
+  return `<svg width="150" height="150" viewBox="0 0 150 150">
+    <rect x="62" y="88" width="26" height="48" fill="#7f5530" stroke="#4a2f16" stroke-width="4"/>
+    <rect x="70" y="88" width="5" height="48" fill="#4a2f16"/><rect x="82" y="88" width="5" height="48" fill="#54371d"/>
+    ${[[18,34],[48,14],[82,14],[108,34],[32,58],[66,44],[100,58],[48,72],[84,72]].map(p=>
+      `<rect x="${p[0]}" y="${p[1]}" width="34" height="34" fill="#58b33c" stroke="#2f7a26" stroke-width="3"/>`).join("")}
+    <rect x="40" y="52" width="14" height="14" fill="#e23b3b"/><rect x="96" y="66" width="14" height="14" fill="#e23b3b"/>
+  </svg>`;
+}
+function openCard(wordKey,onPass){
+  const w=WORDS[wordKey];
+  card={word:w,attempts:0,onPass};
+  $("cardPic").innerHTML = w.pic==="tree" ? treePicSVG() : `<img src="${w.pic}" alt="${w.cn}">`;
+  $("cardWord").textContent=w.en;
+  $("cardCn").textContent=w.cn;
+  $("cardEx").textContent=w.ex;
+  $("cardMsg").textContent="听一听，再大声读出来！";
+  $("overlay").classList.add("show");
+  setTimeout(()=>speak(w.en),350);
+}
+function closeCard(){ $("overlay").classList.remove("show"); card=null; stopMic(); }
+$("closeBtn").onclick=closeCard;
+$("speakBtn").onclick=()=>{ if(card) speak(card.word.en); };
+let recog=null;
+function stopMic(){ if(recog){ try{recog.stop();}catch(e){} recog=null; }
+  $("micBtn").classList.remove("listening"); $("micBtn").textContent="🎤 我来读"; }
+function passCard(withStar){
+  const cb=card&&card.onPass; const en=card&&card.word.en;
+  if(en) S.learned[en]=true;
+  closeCard();
+  if(cb) cb(withStar);
+}
+function wrongTry(){
+  if(!card) return;
+  card.attempts++;
+  if(card.attempts>=3){ $("cardMsg").textContent="没关系，这次也算你过啦！";
+    setTimeout(()=>passCard(false),900); return; }
+  $("cardMsg").textContent="差一点点，再听一遍，慢慢读～";
+  setTimeout(()=>{ if(card) speak(card.word.en); },500);
+}
+$("micBtn").onclick=()=>{
+  if(!card) return;
+  if(!SR){ $("cardMsg").textContent="这个浏览器听不见声音，点「我读好了」也能玩！"; return; }
+  stopMic();
+  recog=new SR(); recog.lang="en-US"; recog.interimResults=false; recog.maxAlternatives=5;
+  $("micBtn").classList.add("listening"); $("micBtn").textContent="👂 在听你读…";
+  let done=false;
+  recog.onresult=e=>{ done=true;
+    const alts=[...e.results[0]].map(r=>r.transcript);
+    stopMic();
+    if(alts.some(a=>heardRight(a,card.word.en))){
+      $("cardMsg").textContent="读对啦！★"; chime(); setTimeout(()=>passCard(true),650);
+    } else wrongTry();
+  };
+  recog.onerror=e=>{ stopMic();
+    if(e.error==="not-allowed"||e.error==="service-not-allowed")
+      $("cardMsg").textContent="麦克风没打开，点「我读好了」也能玩！";
+    else if(!done) wrongTry();
+  };
+  recog.onend=()=>{ if(recog) stopMic(); };
+  try{ recog.start(); }catch(e){ stopMic(); }
+};
+$("tapBtn").onclick=()=>{ if(!card) return;
+  $("cardMsg").textContent="读得好！★"; chime(); setTimeout(()=>passCard(true),500); };
+
+/* ============ 音效与奖励动画 ============ */
+let AC=null;
+function tone(f,t0,dur){ try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(), g=AC.createGain();
+  o.type="sine"; o.frequency.value=f;
+  g.gain.setValueAtTime(.18,AC.currentTime+t0);
+  g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+t0+dur);
+  o.connect(g).connect(AC.destination); o.start(AC.currentTime+t0); o.stop(AC.currentTime+t0+dur);
+}catch(e){} }
+function chime(){ [880,1174,1568].forEach((f,i)=>tone(f,i*.09,.35)); }
+function thud(){ tone(140,0,.25); tone(90,.05,.3); }
+function starBurst(x,y,n){
+  for(let i=0;i<(n||14);i++){ const el=document.createElement("div");
+    el.className="starp"; el.textContent="★";
+    el.style.left=x+"px"; el.style.top=y+"px"; document.body.appendChild(el);
+    const a=Math.random()*Math.PI*2, d=70+Math.random()*110;
+    el.animate([{transform:"translate(0,0) scale(1)",opacity:1},
+                {transform:`translate(${Math.cos(a)*d}px,${Math.sin(a)*d-50}px) scale(.4) rotate(160deg)`,opacity:0}],
+               {duration:850+Math.random()*350,easing:"ease-out"}).onfinish=()=>el.remove(); }
+}
+function flyTo(imgSrc,fromX,fromY,targetEl,done){
+  const el=document.createElement("img"); el.src=imgSrc; el.className="fly";
+  el.style.left=fromX+"px"; el.style.top=fromY+"px"; el.style.width="56px"; el.style.height="56px";
+  document.body.appendChild(el);
+  const r=targetEl.getBoundingClientRect();
+  requestAnimationFrame(()=>{ el.style.left=(r.left+r.width/2-20)+"px";
+    el.style.top=(r.top+r.height/2-20)+"px"; el.style.width="40px"; el.style.height="40px"; el.style.opacity=".85"; });
+  setTimeout(()=>{ el.remove(); if(done) done(); },850);
+}
+
+/* ============ UI 更新与提示 ============ */
+function refreshUI(){
+  $("starCount").textContent=S.stars;
+  $("woodCount").textContent=S.wood;
+  $("slot0").innerHTML=S.pickaxe?'<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACF0lEQVR4nO2Wv2sTYRjHP5Z0uaEhgQxNEIspJUuo5IhgHLKcZHCOk0MiuETwP8gUcHA3g0siOIj5B1RuKWKHhEhKLUibQIKIUNFIhy4dXqf3uMtdLm/SO1362e798Xy/z/s8997BFf+Za6oLS9mEUF37/vCnctyIqmirUVYK+PrtHoC1b5GZuZOlbEK0GmWabZNaxeD4eOyY7w4m3L51w3OvuT+kVjEAqNY7viZcEzJrKb6hrc8VmqU7mHB2foFR2LbGdna2qNY7gPdpOAZk1gDNtukIZGdL111j434fc3/o2tMdTHj4oAh4n4b1YD9yyYa2ztn5hUssu7vJ4cEPahWDZtu0nudhFLatssyaiMyK90ZT8ukYvdF0bsDs7iaAw6zfehjSG01ptk1ajTLVekdIE5FSNiHy6dhsncS8xilm4sJuQrKg22U8Ua13yKdj9rHl3vFiJi4+Pb8vXj7Oi6f3bgppaBnsemsK7h3izx7dWVbPhV1vbZUARyenfBn/4uDbH/a+/la+9bxQNlDMxMWrF09I6bnL6K1uwE40qQWSPSz4Fkhk7b/3P3N0cko0qV1WdzkDEqv2H0eBZA8KJQiq81c2AJDSc4F2vrIBe/bRpMbdwvWgdC2UeuDDm3ehZA8+JxB27RcakIRVe18D8tb7F/ieQErPBXrreeFqwjBvPSUDkjBuPS9W+hgFie9vFxBq9lcA/AVDww9b5o4xdgAAAABJRU5ErkJggg==" alt="木镐">':"";
+  $("hint").textContent = S.pickaxe ? "你有木镐啦！下一步：挖石头（马上就来）"
+    : S.wood>=3 ? "合成台亮啦！点合成台，做木镐！"
+    : S.wood>0 ? `再收集 ${3-S.wood} 块木头，就能做木镐啦！`
+    : "点一点大树试试！（地图可以拖动）";
+}
+
+/* ============ 核心循环：点树 -> 读 tree -> 掉木头；攒3 -> 读 wood pickaxe -> 合成 ============ */
+let busy=false;
+function tapTree(t){
+  if(busy||t.state!=="up") return;
+  busy=true;
+  walkTo(t.gx,t.gy+1,()=>{
+    openCard("tree",withStar=>{
+      t.state="falling"; t.fall=performance.now(); thud();
+      const p=worldXY(t.gx,t.gy,cellH(t.gx,t.gy));
+      const sx=p.x-cam.x, sy=p.y-cam.y-90;
+      if(withStar){ S.stars++; starBurst(sx,sy,16); }
+      flyTo("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAmElEQVR4nGP00hf7z0ABYGFgYGCoL/QgS3Nj/w6IAQwMDAwHj14nSbO9tSbCBTAgL8VFlOaHz77B2Sz4JLEBdEswDGBgYGDwD3bGqnnj2r0YYlgNwKYYl6FMuAxgYGBg+PDhE8OHD5/wKcFvADEApxcYGBgYBAT4yDcAl5+JMgBbaBNtAKHEhJ5OWPBJkuQCWNomFTBSmp0B6xYkhbGnTPsAAAAASUVORK5CYII=",sx-28,sy-28,$("backpack"),()=>{
+        S.wood++; save(); refreshUI();
+        $("backpack").classList.remove("bump"); void $("backpack").offsetWidth;
+        $("backpack").classList.add("bump"); tone(1046,0,.3);
+        busy=false;
+      });
+      save(); refreshUI();
+    });
+  });
+}
+function tapBench(){
+  if(busy) return;
+  if(S.pickaxe){ $("hint").textContent="木镐已经做好啦，在装备栏里！"; return; }
+  if(S.wood<3){ $("hint").textContent=`合成木镐要 3 块木头，还差 ${3-S.wood} 块，先去点大树！`;
+    speak("wood pickaxe"); return; }
+  busy=true;
+  walkTo(BENCH.gx,BENCH.gy+1,()=>{
+    openCard("woodPickaxe",withStar=>{
+      S.wood-=3; S.pickaxe=true;
+      if(withStar) S.stars++;
+      save(); refreshUI(); chime(); setTimeout(chime,320);
+      const p=worldXY(BENCH.gx,BENCH.gy,cellH(BENCH.gx,BENCH.gy));
+      starBurst(p.x-cam.x,p.y-cam.y-70,26);
+      $("celebrate").classList.add("show");
+      flyTo("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACF0lEQVR4nO2Wv2sTYRjHP5Z0uaEhgQxNEIspJUuo5IhgHLKcZHCOk0MiuETwP8gUcHA3g0siOIj5B1RuKWKHhEhKLUibQIKIUNFIhy4dXqf3uMtdLm/SO1362e798Xy/z/s8997BFf+Za6oLS9mEUF37/vCnctyIqmirUVYK+PrtHoC1b5GZuZOlbEK0GmWabZNaxeD4eOyY7w4m3L51w3OvuT+kVjEAqNY7viZcEzJrKb6hrc8VmqU7mHB2foFR2LbGdna2qNY7gPdpOAZk1gDNtukIZGdL111j434fc3/o2tMdTHj4oAh4n4b1YD9yyYa2ztn5hUssu7vJ4cEPahWDZtu0nudhFLatssyaiMyK90ZT8ukYvdF0bsDs7iaAw6zfehjSG01ptk1ajTLVekdIE5FSNiHy6dhsncS8xilm4sJuQrKg22U8Ua13yKdj9rHl3vFiJi4+Pb8vXj7Oi6f3bgppaBnsemsK7h3izx7dWVbPhV1vbZUARyenfBn/4uDbH/a+/la+9bxQNlDMxMWrF09I6bnL6K1uwE40qQWSPSz4Fkhk7b/3P3N0cko0qV1WdzkDEqv2H0eBZA8KJQiq81c2AJDSc4F2vrIBe/bRpMbdwvWgdC2UeuDDm3ehZA8+JxB27RcakIRVe18D8tb7F/ieQErPBXrreeFqwjBvPSUDkjBuPS9W+hgFie9vFxBq9lcA/AVDww9b5o4xdgAAAABJRU5ErkJggg==",p.x-cam.x-28,p.y-cam.y-110,$("slot0"),()=>{});
+      setTimeout(()=>{ $("celebrate").classList.remove("show"); busy=false; refreshUI(); },2600);
+    });
+  });
+}
+
+/* ============ 输入：拖动地图 / 点树 / 点合成台 ============ */
+let drag=null;
+cv.addEventListener("pointerdown",e=>{ drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,moved:false};
+  cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove",e=>{ if(!drag) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)>7) drag.moved=true;
+  if(drag.moved){ cam.x=drag.cx-dx; cam.y=drag.cy-dy; clampCam(); } });
+cv.addEventListener("pointerup",e=>{
+  if(!drag) return;
+  const wasDrag=drag.moved; drag=null;
+  if(wasDrag||busy) return;
+  const mx=e.clientX, my=e.clientY;
+  // 合成台优先
+  const bp=worldXY(BENCH.gx,BENCH.gy,cellH(BENCH.gx,BENCH.gy));
+  if(Math.hypot(mx-(bp.x-cam.x),my-(bp.y-cam.y-30))<78){ tapBench(); return; }
+  // 最近的树（点树冠或树干都行）
+  let best=null,bd=1e9;
+  TREES.forEach(t=>{ if(t.state!=="up") return;
+    const p=worldXY(t.gx,t.gy,cellH(t.gx,t.gy));
+    const d=Math.hypot(mx-(p.x-cam.x),my-(p.y-cam.y-105));
+    if(d<bd){ bd=d; best=t; } });
+  if(best&&bd<120) tapTree(best);
+});
+cv.addEventListener("pointercancel",()=>drag=null);
+
+/* 家长入口：长按3秒看学过的词和星星，可重置 */
+let parentTimer=null;
+$("parentDot").addEventListener("pointerdown",()=>{ parentTimer=setTimeout(()=>{
+  const words=Object.keys(S.learned).join("、")||"还没学";
+  if(confirm(`家长入口\n学过的词：${words}\n星星总数：${S.stars}\n\n点「确定」重置进度，点「取消」返回。`)){
+    S={wood:0,stars:0,pickaxe:false,learned:{}}; save(); refreshUI();
+    TREES.forEach(t=>t.state="up");
+  } },3000); });
+["pointerup","pointerleave","pointercancel"].forEach(ev=>
+  $("parentDot").addEventListener(ev,()=>clearTimeout(parentTimer)));
+
+/* ============ 启动 ============ */
+resize();
+centreOn(11,10);
+refreshUI();
+if(!SR) $("hint").textContent="点一点大树试试！（这个浏览器用点读模式）";
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
