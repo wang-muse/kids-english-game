@@ -16,7 +16,7 @@
   #backpack img{width:30px;height:30px;image-rendering:pixelated}
   #backpack.bump{animation:bump .45s ease}
   @keyframes bump{30%{transform:scale(1.18)}}
-  #hint{position:fixed;z-index:10;left:16px;bottom:18px;background:#3a2a1a;color:#fff6e3;border-radius:999px;
+  #hint{position:fixed;z-index:10;left:16px;bottom:92px;max-width:min(78vw,560px);background:#3a2a1a;color:#fff6e3;border-radius:999px;
         padding:12px 22px;font-size:20px;font-weight:700;box-shadow:0 4px 14px rgba(60,40,10,.25);user-select:none;max-width:62vw}
   #hotbar{position:fixed;z-index:10;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:8px}
   .slot{width:62px;height:62px;border-radius:14px;background:rgba(93,70,48,.92);border:4px solid #8a714f;
@@ -135,18 +135,18 @@ PATH.add("10,12"); PATH.add("12,10"); PATH.add("10,14");
 function cellType(gx,gy){
   const k=gx+","+gy;
   if(BRIDGE.has(k)) return "plank";
-  if(RIVER.has(k)) return "water";
+  if(RIVER.has(k)||(gy>=16&&gx!==11)) return "water";
   if(PATH.has(k)) return "dirt";           // 泥土小路（不是沙带）
   if(gy===15) return "sand";
   return "grass";
 }
-function cellH(gx,gy){ return RIVER.has(gx+","+gy)?0:heightAt(gx,gy); }
+function cellH(gx,gy){ return cellType(gx,gy)==="water"?0:heightAt(gx,gy); }
 
 const TREES=[];
-[[8,7],[14,6],[7,10],[15,10],[9,13],[14,13],[5,8],[18,9],[6,12],[17,12],[10,5],[13,8],[4,11],[19,13],[8,15],[15,15]]
+[[8,7],[14,6],[7,10],[15,10],[4,14],[14,13],[5,8],[18,9],[6,12],[17,12],[10,5],[13,8],[4,11],[19,13],[8,15],[15,15]]
  .forEach((p,i)=>TREES.push({gx:p[0],gy:p[1],apples:i%3===1,state:"up",fall:0,seed:i*7+3}));
 const ROCKS=[{gx:9,gy:11,kind:"stone"},{gx:14,gy:11,kind:"coal"},{gx:16,gy:14,kind:"stone"},{gx:6,gy:14,kind:"coal"}];
-const BENCH={gx:12,gy:12};
+const BENCH={gx:10,gy:12};
 const FLOWERS=[];
 for(let i=0;i<26;i++){ const gx=3+Math.floor(hash(i,91)*18), gy=4+Math.floor(hash(i,57)*12);
   if(cellType(gx,gy)==="grass") FLOWERS.push({gx,gy,col:["#ff8fb3","#ffffff","#c9a7f2","#ffd94d"][i%4],dx:(hash(i,3)-.5)*44,dy:(hash(i,5)-.5)*18}); }
@@ -170,11 +170,41 @@ function clampCam(){
 function centreOn(gx,gy){ const p=worldXY(gx,gy,cellH(gx,gy)); cam.x=p.x-VW/2; cam.y=p.y-VH/2+40; clampCam(); }
 
 /* ============ 角色 ============ */
-const hero={gx:11,gy:11,tx:11,ty:11,moving:false,bob:0,face:1,onArrive:null};
+const hero={gx:11,gy:11,tx:11,ty:11,moving:false,bob:0,face:1,onArrive:null,path:[]};
+function walkable(gx,gy){
+  if(gx<0||gy<0||gx>=SCENE.gx||gy>=SCENE.gy) return false;
+  if(cellType(gx,gy)==="water") return false;
+  if(gx===BENCH.gx&&gy===BENCH.gy) return false;
+  if(ROCKS.some(r=>r.gx===gx&&r.gy===gy)) return false;
+  if(TREES.some(t=>t.state==="up"&&t.gx===gx&&t.gy===gy)) return false;
+  return true;
+}
+function findPath(sx,sy,tx,ty){
+  const key=(x,y)=>x+","+y, prev=new Map(), q=[[sx,sy]]; prev.set(key(sx,sy),null);
+  while(q.length){ const [x,y]=q.shift();
+    if(x===tx&&y===ty){ const path=[]; let k=key(x,y);
+      while(k){ const [px,py]=k.split(",").map(Number); path.unshift([px,py]); k=prev.get(k); }
+      return path.slice(1); }
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx,ny=y+dy;
+      if(!prev.has(key(nx,ny))&&walkable(nx,ny)){ prev.set(key(nx,ny),key(x,y)); q.push([nx,ny]); } } }
+  return null;
+}
 function heroScreen(){ const h=cellH(Math.round(hero.gx),Math.round(hero.gy));
   const p=worldXY(hero.gx,hero.gy,h); return {x:p.x-cam.x, y:p.y-cam.y}; }
-function walkTo(gx,gy,cb){ hero.tx=gx; hero.ty=gy; hero.moving=true; hero.onArrive=cb||null;
-  hero.face = (gx-hero.gx)-(gy-hero.gy) >= 0 ? 1 : -1; }
+function walkTo(gx,gy,cb){
+  const sx=Math.round(hero.gx), sy=Math.round(hero.gy);
+  let path=walkable(gx,gy)?findPath(sx,sy,gx,gy):null;
+  if(!path){ // 目标格站不了就站到旁边最近能走到的格
+    const cands=[[gx,gy+1],[gx+1,gy],[gx-1,gy],[gx,gy-1],[gx+1,gy+1],[gx-1,gy+1]]
+      .filter(c=>walkable(c[0],c[1]))
+      .sort((a,b)=>(Math.abs(a[0]-sx)+Math.abs(a[1]-sy))-(Math.abs(b[0]-sx)+Math.abs(b[1]-sy)));
+    for(const c of cands){ path=findPath(sx,sy,c[0],c[1]); if(path){ gx=c[0]; gy=c[1]; break; } }
+  }
+  hero.path=path||[]; hero.tx=gx; hero.ty=gy; hero.onArrive=cb||null;
+  hero.moving=hero.path.length>0;
+  hero.face = (gx-hero.gx)-(gy-hero.gy) >= 0 ? 1 : -1;
+  if(!hero.moving){ const f=hero.onArrive; hero.onArrive=null; if(f) setTimeout(f,60); }
+}
 
 /* ============ 绘制方块 ============ */
 const PAL={grass:["#6cc84e","#7a4e2b","#8a5a33"],dirt:["#c9a05e","#7a4e2b","#8a5a33"],
@@ -274,6 +304,10 @@ function drawBench(now){
   ctx.font="800 19px 'PingFang SC','Microsoft YaHei',sans-serif"; ctx.textAlign="center";
   ctx.fillStyle=ready?"#c68d10":"#7a5c38";
   ctx.fillText(ready?"合成台 ✦ 点我！":"合成台",cx,cy+44);
+  if(ready){ const by=cy-118+Math.sin(now/240)*9;
+    ctx.fillStyle="#ffcf3d"; ctx.strokeStyle="#c68d10"; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(cx-17,by); ctx.lineTo(cx+17,by); ctx.lineTo(cx,by+26);
+    ctx.closePath(); ctx.fill(); ctx.stroke(); }
 }
 function box3(x,y,w,h,front,top,side,d){
   d=d||16;
@@ -354,7 +388,7 @@ function draw(now){
     ctx.fillRect(c[0]+6*c[2],c[1]-14*c[2],84*c[2],22*c[2]); });
   // 地形（只画看得见的）
   const cells=[];
-  for(let gy=0;gy<SCENE.gy;gy++) for(let gx=0;gx<SCENE.gx;gx++) cells.push([gx,gy]);
+  for(let gy=-12;gy<SCENE.gy+12;gy++) for(let gx=-12;gx<SCENE.gx+12;gx++) cells.push([gx,gy]);
   cells.sort((a,b)=>(a[0]+a[1])-(b[0]+b[1])||a[0]-b[0]);
   for(const [gx,gy] of cells){
     const h=cellH(gx,gy), kind=cellType(gx,gy);
@@ -379,16 +413,20 @@ function draw(now){
   const objs=[];
   ROCKS.forEach(r=>objs.push({s:r.gx+r.gy,f:()=>{ const p=worldXY(r.gx,r.gy,cellH(r.gx,r.gy));
     cube(p.x-cam.x,p.y-cam.y-16,r.kind,40,84,r.gx*13+r.gy); }}));
-  objs.push({s:BENCH.gx+BENCH.gy,f:()=>drawBench(now)});
+
   TREES.forEach(t=>objs.push({s:t.gx+t.gy,f:()=>drawTree(t,now)}));
   objs.push({s:hero.gx+hero.gy+0.5,f:()=>drawHero(now)});
   objs.sort((a,b)=>a.s-b.s).forEach(o=>o.f());
+  drawBench(now); // 合成台最后画，永远不被树挡住
 }
 function loop(now){
-  if(hero.moving){
-    const dx=hero.tx-hero.gx, dy=hero.ty-hero.gy, dist=Math.hypot(dx,dy), step=0.055;
-    if(dist<=step){ hero.gx=hero.tx; hero.gy=hero.ty; hero.moving=false;
-      const cb=hero.onArrive; hero.onArrive=null; if(cb) cb(); }
+  if(hero.moving&&hero.path.length){
+    const [wx,wy]=hero.path[0];
+    const dx=wx-hero.gx, dy=wy-hero.gy, dist=Math.hypot(dx,dy), step=0.07;
+    if(Math.abs(dx)>0.01) hero.face=(dx-dy)>=0?1:-1;
+    if(dist<=step){ hero.gx=wx; hero.gy=wy; hero.path.shift();
+      if(!hero.path.length){ hero.moving=false;
+        const cb=hero.onArrive; hero.onArrive=null; if(cb) cb(); } }
     else { hero.gx+=dx/dist*step; hero.gy+=dy/dist*step; }
   }
   TREES.forEach(t=>{ if(t.state==="falling"&&now-t.fall>750){ t.state="down";
@@ -590,7 +628,11 @@ cv.addEventListener("pointerup",e=>{
     const p=worldXY(t.gx,t.gy,cellH(t.gx,t.gy));
     const d=Math.hypot(mx-(p.x-cam.x),my-(p.y-cam.y-105));
     if(d<bd){ bd=d; best=t; } });
-  if(best&&bd<120) tapTree(best);
+  if(best&&bd<120){ tapTree(best); return; }
+  // 点地面：角色走过去（不进水、不穿树）
+  const wx=mx+cam.x, wy=my+cam.y+DEPTH;
+  const gx=Math.round((wx/(TW/2)+wy/(TH/2))/2), gy=Math.round((wy/(TH/2)-wx/(TW/2))/2);
+  if(walkable(gx,gy)) walkTo(gx,gy,null);
 });
 cv.addEventListener("pointercancel",()=>drag=null);
 
