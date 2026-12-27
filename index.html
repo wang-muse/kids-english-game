@@ -110,7 +110,8 @@ const TW=104, TH=52, DEPTH=42;
 
 /* ============ 状态（存本地） ============ */
 let S = {wood:0, stars:0, pickaxe:false, learned:{}};
-try{ const raw=localStorage.getItem("kidsEnglishProto1"); if(raw) S=Object.assign(S,JSON.parse(raw)); }catch(e){}
+try{ if(new URLSearchParams(location.search).has("reset")) localStorage.removeItem("kidsEnglishProto1");
+  const raw=localStorage.getItem("kidsEnglishProto1"); if(raw) S=Object.assign(S,JSON.parse(raw)); }catch(e){}
 function save(){ try{localStorage.setItem("kidsEnglishProto1",JSON.stringify(S));}catch(e){} }
 
 /* ============ 地形生成 ============ */
@@ -200,10 +201,12 @@ function walkTo(gx,gy,cb){
       .sort((a,b)=>(Math.abs(a[0]-sx)+Math.abs(a[1]-sy))-(Math.abs(b[0]-sx)+Math.abs(b[1]-sy)));
     for(const c of cands){ path=findPath(sx,sy,c[0],c[1]); if(path){ gx=c[0]; gy=c[1]; break; } }
   }
-  hero.path=path||[]; hero.tx=gx; hero.ty=gy; hero.onArrive=cb||null;
+  if(!path){ hero.moving=false; hero.path=[]; return false; }
+  hero.path=path; hero.tx=gx; hero.ty=gy; hero.onArrive=cb||null;
   hero.moving=hero.path.length>0;
   hero.face = (gx-hero.gx)-(gy-hero.gy) >= 0 ? 1 : -1;
   if(!hero.moving){ const f=hero.onArrive; hero.onArrive=null; if(f) setTimeout(f,60); }
+  return true;
 }
 
 /* ============ 绘制方块 ============ */
@@ -388,7 +391,7 @@ function draw(now){
     ctx.fillRect(c[0]+6*c[2],c[1]-14*c[2],84*c[2],22*c[2]); });
   // 地形（只画看得见的）
   const cells=[];
-  for(let gy=-12;gy<SCENE.gy+12;gy++) for(let gx=-12;gx<SCENE.gx+12;gx++) cells.push([gx,gy]);
+  for(let gy=-24;gy<SCENE.gy+24;gy++) for(let gx=-24;gx<SCENE.gx+24;gx++) cells.push([gx,gy]);
   cells.sort((a,b)=>(a[0]+a[1])-(b[0]+b[1])||a[0]-b[0]);
   for(const [gx,gy] of cells){
     const h=cellH(gx,gy), kind=cellType(gx,gy);
@@ -429,6 +432,9 @@ function loop(now){
         const cb=hero.onArrive; hero.onArrive=null; if(cb) cb(); } }
     else { hero.gx+=dx/dist*step; hero.gy+=dy/dist*step; }
   }
+  if(busy&&!card&&!hero.moving){ if(!loop.idleSince) loop.idleSince=now;
+    if(now-loop.idleSince>9000){ busy=false; loop.idleSince=0; } }
+  else loop.idleSince=0;
   TREES.forEach(t=>{ if(t.state==="falling"&&now-t.fall>750){ t.state="down";
     setTimeout(()=>{ t.state="up"; },6000); } });
   draw(now);
@@ -479,7 +485,7 @@ function openCard(wordKey,onPass){
   $("overlay").classList.add("show");
   setTimeout(()=>speak(w.en),350);
 }
-function closeCard(){ $("overlay").classList.remove("show"); card=null; stopMic(); }
+function closeCard(release){ $("overlay").classList.remove("show"); card=null; stopMic(); if(release!==false) busy=false; }
 $("closeBtn").onclick=closeCard;
 $("speakBtn").onclick=()=>{ if(card) speak(card.word.en); };
 let recog=null;
@@ -488,7 +494,7 @@ function stopMic(){ if(recog){ try{recog.stop();}catch(e){} recog=null; }
 function passCard(withStar){
   const cb=card&&card.onPass; const en=card&&card.word.en;
   if(en) S.learned[en]=true;
-  closeCard();
+  closeCard(false);
   if(cb) cb(withStar);
 }
 function wrongTry(){
@@ -570,7 +576,7 @@ let busy=false;
 function tapTree(t){
   if(busy||t.state!=="up") return;
   busy=true;
-  walkTo(t.gx,t.gy+1,()=>{
+  const ok=walkTo(t.gx,t.gy+1,()=>{
     openCard("tree",withStar=>{
       t.state="falling"; t.fall=performance.now(); thud();
       const p=worldXY(t.gx,t.gy,cellH(t.gx,t.gy));
@@ -585,6 +591,7 @@ function tapTree(t){
       save(); refreshUI();
     });
   });
+  if(!ok){ busy=false; $("hint").textContent="这棵树走不过去，换一棵试试！"; }
 }
 function tapBench(){
   if(busy) return;
@@ -592,7 +599,7 @@ function tapBench(){
   if(S.wood<3){ $("hint").textContent=`合成木镐要 3 块木头，还差 ${3-S.wood} 块，先去点大树！`;
     speak("wood pickaxe"); return; }
   busy=true;
-  walkTo(BENCH.gx,BENCH.gy+1,()=>{
+  const ok=walkTo(BENCH.gx,BENCH.gy+1,()=>{
     openCard("woodPickaxe",withStar=>{
       S.wood-=3; S.pickaxe=true;
       if(withStar) S.stars++;
@@ -604,6 +611,7 @@ function tapBench(){
       setTimeout(()=>{ $("celebrate").classList.remove("show"); busy=false; refreshUI(); },2600);
     });
   });
+  if(!ok){ busy=false; $("hint").textContent="合成台走不过去，拖动地图找找小路！"; }
 }
 
 /* ============ 输入：拖动地图 / 点树 / 点合成台 ============ */
